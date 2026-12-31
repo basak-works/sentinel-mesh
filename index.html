@@ -1,16 +1,49 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sentinel Mesh — Autonomous Incident Triage Agents</title><link rel="stylesheet" href="styles.css"></head><body>
-<header><h1>🛡️ Sentinel Mesh</h1><p>Five autonomous agents triage production incidents — classify, score risk, plan remediation with human-approval guardrails, and verify. 100% on-device, no API key, full trace.</p></header>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sentinel Mesh — Five-Stage Incident Triage Pipeline</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>🛡️ Sentinel Mesh</h1>
+  <p>A deterministic <b>five-stage pipeline</b> (Intake → Classifier → Risk → Planner → Verifier) that triages production incidents: classify, score risk, plan remediation behind a human-approval gate, and verify. Honest scope: rule-based stages over shared state — not autonomous LLM agents. 100% on-device, no API key, full trace, and nothing is ever executed against real infrastructure.</p>
+</header>
 <main>
-<section class="card"><h2>1 · Intake Agent — paste logs / alerts</h2>
-<textarea id="logs" rows="8" placeholder="ERROR connection pool exhausted"></textarea>
-<label>Affected users <input id="users" type="number" value="2500" min="0"></label>
-<div class="row"><button id="run">▶ Run agent mesh</button><button id="sample" class="ghost">Load sample incident</button><button id="export" class="ghost">Export trace JSON</button></div>
-<p class="note">Destructive actions are never auto-executed — the Planner gates them behind human approval.</p></section>
-<section class="card" id="out" hidden><h2>2 · Agent verdict</h2><div id="verdict"></div><div id="risk"></div>
-<h3>Findings (Classifier Agent)</h3><div id="findings"></div>
-<h3>Remediation plan (Planner + Verifier)</h3><div id="steps"></div>
-<h3>Execution trace</h3><ol id="trace"></ol></section>
-<section class="card"><h2>Architecture</h2><p>Intake → Classifier → Risk → Planner → Verifier, with a tool registry (retry + circuit-breaker fallback), structured state between agents, and an approval gate. Deterministic rule engine today; agent interfaces are model-pluggable.</p></section>
-</main><script src="core.js"></script><script src="app.js"></script></body></html>
-<script>window.addEventListener('load',()=>{document.getElementById('sample').click();document.getElementById('run').click();});</script>
+  <section class="card">
+    <h2>1 · Intake stage — paste logs / alerts</h2>
+    <textarea id="logs" rows="8" placeholder="ERROR connection pool exhausted"></textarea>
+    <label>Affected users <input id="users" type="number" value="2500" min="0"></label>
+    <label class="check"><input id="toolfail" type="checkbox"> Simulate runbook-service failure (watch the circuit breaker open after 2 failed runs, then short-circuit to the cached-runbook fallback)</label>
+    <div class="row">
+      <button id="run">▶ Run pipeline</button>
+      <button id="sample" class="ghost">Load sample incident</button>
+      <button id="export" class="ghost">Export trace JSON</button>
+      <button id="reset-circuit" class="ghost">Reset circuit breaker</button>
+    </div>
+    <p class="note" id="circuit-note">Destructive steps are gated behind Approve/Reject buttons. Approving only records a simulated decision — it runs nothing.</p>
+  </section>
+
+  <section class="card" id="out" hidden>
+    <h2>2 · Verdict</h2>
+    <div id="verdict"></div>
+    <div id="risk"></div>
+    <h3>Findings (Classifier stage)</h3>
+    <div id="findings"></div>
+    <h3>Remediation plan (Planner + Verifier stages)</h3>
+    <div id="steps"></div>
+    <h3>Execution trace</h3>
+    <ol id="trace"></ol>
+  </section>
+
+  <section class="card">
+    <h2>Architecture — five stages, honestly</h2>
+    <p>Intake → Classifier → Risk → Planner → Verifier: sequential deterministic stages passing structured state, plus a runbook tool wrapper with retry and a stateful circuit breaker (CLOSED → OPEN → HALF_OPEN, cached-runbook fallback). INFO/DEBUG lines and negated or already-resolved mentions are ignored; unknown error patterns are escalated to a human instead of guessed. The classifier is a rule engine today; the stage interfaces are model-pluggable, so an LLM classifier could replace it without changing the approval gate or trace format.</p>
+  </section>
+</main>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
