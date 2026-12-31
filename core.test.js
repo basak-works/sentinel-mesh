@@ -1,0 +1,15 @@
+const S=require('../core.js');const assert=require('assert');
+assert.strictEqual(S.parseLines('a\n\nb').length,2);
+const f=S.classify(['ERROR connection pool exhausted','p99 latency spike']);
+assert.strictEqual(f.length,2);assert.strictEqual(f[0].rule,'db-pool');
+assert.ok(S.riskScore(f,20000).score>S.riskScore(f,0).score);
+const p=S.plan(S.classify(['OOMKilled out of memory']));
+assert.strictEqual(p[0].requiresApproval,true);
+let n=0;const t=S.toolCall('x',()=>{if(++n<3)throw new Error('flaky');return 'ok'});
+assert.strictEqual(t.ok,true);assert.strictEqual(t.attempts,3);
+const fail=S.toolCall('y',()=>{throw new Error('down')});
+assert.strictEqual(fail.ok,false);assert.ok(fail.circuit.includes('OPEN'));
+const r=S.runIncident({text:'payment failed webhook failing\nconnection refused dns',users:5000});
+assert.strictEqual(r.ok,true);assert.ok(r.trace.length>=5);assert.ok(r.risk.score>50);
+assert.strictEqual(S.runIncident({text:''}).ok,false);
+console.log('All Sentinel Mesh tests passed');
