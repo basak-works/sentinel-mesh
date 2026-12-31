@@ -3,46 +3,137 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Sentinel Mesh — a deterministic five-stage incident-triage pipeline that runs 100% on-device. Classify, score risk, plan remediation behind a human-approval gate, and verify.">
+<meta name="theme-color" content="#070b18">
 <title>Sentinel Mesh — Five-Stage Incident Triage Pipeline</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header>
-  <h1>🛡️ Sentinel Mesh</h1>
-  <p>A deterministic <b>five-stage pipeline</b> (Intake → Classifier → Risk → Planner → Verifier) that triages production incidents: classify, score risk, plan remediation behind a human-approval gate, and verify. Honest scope: rule-based stages over shared state — not autonomous LLM agents. 100% on-device, no API key, full trace, and nothing is ever executed against real infrastructure.</p>
+<a class="skip-link" href="#intake">Skip to incident intake</a>
+
+<header class="hero">
+  <div class="hero-top">
+    <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span> On-device incident triage</p>
+    <p class="circuit-badge state-closed" id="circuit-badge" role="status">
+      <span class="circuit-dot" aria-hidden="true"></span>
+      <span id="circuit-badge-text">Runbook circuit: CLOSED</span>
+    </p>
+  </div>
+  <h1><span class="shield" aria-hidden="true">🛡️</span> Sentinel Mesh</h1>
+  <p class="lede">A deterministic <strong>five-stage pipeline</strong> that triages production incidents: classify, score risk, plan remediation behind a human-approval gate, and verify — with a full trace of every decision.</p>
+  <ul class="trust-pills" aria-label="Key guarantees">
+    <li>100% on-device</li>
+    <li>No API key</li>
+    <li>Nothing ever executed</li>
+    <li>Honest scope: rule-based stages, not autonomous LLM agents</li>
+  </ul>
+
+  <ol class="pipeline" id="pipeline" aria-label="Pipeline stages">
+    <li data-stage="1"><span class="stage-num" aria-hidden="true">1</span><span class="stage-name">Intake</span><span class="stage-desc">Parse logs</span></li>
+    <li data-stage="2"><span class="stage-num" aria-hidden="true">2</span><span class="stage-name">Classifier</span><span class="stage-desc">Match patterns</span></li>
+    <li data-stage="3"><span class="stage-num" aria-hidden="true">3</span><span class="stage-name">Risk</span><span class="stage-desc">Score 0–100</span></li>
+    <li data-stage="4"><span class="stage-num" aria-hidden="true">4</span><span class="stage-name">Planner</span><span class="stage-desc">Gate destructive steps</span></li>
+    <li data-stage="5"><span class="stage-num" aria-hidden="true">5</span><span class="stage-name">Verifier</span><span class="stage-desc">Verdict + trace</span></li>
+  </ol>
 </header>
+
 <main>
-  <section class="card">
-    <h2>1 · Intake stage — paste logs / alerts</h2>
-    <textarea id="logs" rows="8" placeholder="ERROR connection pool exhausted"></textarea>
-    <label>Affected users <input id="users" type="number" value="2500" min="0"></label>
-    <label class="check"><input id="toolfail" type="checkbox"> Simulate runbook-service failure (watch the circuit breaker open after 2 failed runs, then short-circuit to the cached-runbook fallback)</label>
-    <div class="row">
-      <button id="run">▶ Run pipeline</button>
-      <button id="sample" class="ghost">Load sample incident</button>
-      <button id="export" class="ghost">Export trace JSON</button>
-      <button id="reset-circuit" class="ghost">Reset circuit breaker</button>
+  <section class="card" id="intake" aria-labelledby="intake-heading">
+    <div class="card-head">
+      <h2 id="intake-heading"><span class="step-chip" aria-hidden="true">1</span> Intake — paste logs / alerts</h2>
+      <p class="card-sub">INFO/DEBUG lines and negated or already-resolved mentions are ignored. Unknown error patterns are escalated to a human, never guessed.</p>
+    </div>
+
+    <label class="field-label" for="logs">Log lines</label>
+    <textarea id="logs" rows="7" spellcheck="false" autocomplete="off"
+      placeholder="2026-12-26T14:01 ERROR db: connection pool exhausted"
+      aria-describedby="logs-hint"></textarea>
+    <p class="hint" id="logs-hint">One event per line, up to 500 lines. Text stays in your browser — pasted logs cannot inject markup into this page.</p>
+
+    <div class="controls">
+      <div class="field">
+        <label class="field-label" for="users">Affected users</label>
+        <input id="users" type="number" value="2500" min="0" step="1" inputmode="numeric" aria-describedby="users-hint">
+        <p class="hint" id="users-hint">Blast radius feeds the risk score.</p>
+      </div>
+      <div class="field field-toggle">
+        <label class="toggle" for="toolfail">
+          <input id="toolfail" type="checkbox">
+          <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+          <span class="toggle-text">Simulate runbook-service failure
+            <small>Watch the circuit breaker open after 2 failed runs, then short-circuit to the cached-runbook fallback.</small>
+          </span>
+        </label>
+      </div>
+    </div>
+
+    <div class="row actions">
+      <button type="button" id="run" class="btn-primary">▶ Run pipeline</button>
+      <button type="button" id="sample" class="ghost">Load sample incident</button>
+      <button type="button" id="export" class="ghost">Export trace JSON</button>
+      <button type="button" id="reset-circuit" class="ghost">Reset circuit breaker</button>
     </div>
     <p class="note" id="circuit-note">Destructive steps are gated behind Approve/Reject buttons. Approving only records a simulated decision — it runs nothing.</p>
   </section>
 
-  <section class="card" id="out" hidden>
-    <h2>2 · Verdict</h2>
-    <div id="verdict"></div>
-    <div id="risk"></div>
-    <h3>Findings (Classifier stage)</h3>
-    <div id="findings"></div>
-    <h3>Remediation plan (Planner + Verifier stages)</h3>
-    <div id="steps"></div>
+  <section class="card" id="out" aria-labelledby="verdict-heading" hidden>
+    <div class="card-head">
+      <h2 id="verdict-heading" tabindex="-1"><span class="step-chip" aria-hidden="true">2</span> Verdict</h2>
+    </div>
+
+    <div class="verdict-grid">
+      <div class="gauge" id="gauge" data-level="LOW">
+        <svg viewBox="0 0 200 118" role="img" aria-labelledby="gauge-title gauge-desc" focusable="false">
+          <title id="gauge-title">Risk gauge</title>
+          <desc id="gauge-desc">Semicircle gauge showing the incident risk score out of 100.</desc>
+          <path class="gauge-track" d="M 20 104 A 80 80 0 0 1 180 104" fill="none" stroke-width="16" stroke-linecap="round"/>
+          <path class="gauge-fill" id="gauge-fill" d="M 20 104 A 80 80 0 0 1 180 104" fill="none" stroke-width="16" stroke-linecap="round"
+                stroke-dasharray="251.3" stroke-dashoffset="251.3"/>
+        </svg>
+        <div class="gauge-readout" role="meter" id="gauge-meter" aria-label="Risk score"
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0 out of 100, LOW">
+          <span class="gauge-score" id="gauge-score">0</span><span class="gauge-max">/100</span>
+          <span class="gauge-level" id="gauge-level">LOW RISK</span>
+        </div>
+        <div class="gauge-scale" aria-hidden="true"><span>0</span><span>35</span><span>60</span><span>80</span><span>100</span></div>
+      </div>
+
+      <div class="verdict-main">
+        <p id="verdict" aria-live="polite"></p>
+        <div id="risk" class="badge-row" aria-label="Run summary"></div>
+      </div>
+    </div>
+
+    <h3>Findings <span class="h3-sub">Classifier stage</span></h3>
+    <div id="findings" class="item-list"></div>
+
+    <h3>Remediation plan <span class="h3-sub">Planner + Verifier stages</span></h3>
+    <div id="approval-summary" class="approval-summary" role="status" hidden></div>
+    <div id="steps" class="item-list"></div>
+
     <h3>Execution trace</h3>
-    <ol id="trace"></ol>
+    <ol id="trace" class="trace"></ol>
   </section>
 
-  <section class="card">
-    <h2>Architecture — five stages, honestly</h2>
-    <p>Intake → Classifier → Risk → Planner → Verifier: sequential deterministic stages passing structured state, plus a runbook tool wrapper with retry and a stateful circuit breaker (CLOSED → OPEN → HALF_OPEN, cached-runbook fallback). INFO/DEBUG lines and negated or already-resolved mentions are ignored; unknown error patterns are escalated to a human instead of guessed. The classifier is a rule engine today; the stage interfaces are model-pluggable, so an LLM classifier could replace it without changing the approval gate or trace format.</p>
+  <section class="card" aria-labelledby="arch-heading">
+    <div class="card-head">
+      <h2 id="arch-heading">Architecture — five stages, honestly</h2>
+    </div>
+    <div class="arch-grid">
+      <article><h3>Sequential stages</h3><p>Intake → Classifier → Risk → Planner → Verifier pass structured state, stage to stage. No hidden agents, no network calls.</p></article>
+      <article><h3>Runbook circuit breaker</h3><p>A tool wrapper with retry and a stateful breaker — CLOSED → OPEN → HALF_OPEN — falling back to cached runbooks while open. Its live state is the badge at the top of this page.</p></article>
+      <article><h3>Approval gate</h3><p>Destructive steps wait for a human Approve/Reject. The decision is recorded in the trace; nothing is ever run against real infrastructure.</p></article>
+      <article><h3>Model-pluggable</h3><p>The classifier is a rule engine today. The stage interfaces are model-pluggable, so an LLM classifier could replace it without changing the approval gate or trace format.</p></article>
+    </div>
   </section>
 </main>
+
+<footer>
+  <p>Sentinel Mesh runs entirely in your browser. Approvals are simulated, the trace is exportable, and no log line you paste ever leaves this device.</p>
+</footer>
+
+<p class="visually-hidden" id="announcer" aria-live="polite"></p>
+
 <script src="core.js"></script>
 <script src="app.js"></script>
 </body>
